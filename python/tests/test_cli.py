@@ -5,6 +5,7 @@ import shlex
 import shutil
 from pathlib import Path
 
+import numpy as np
 import pytest
 from pytest import mark
 
@@ -170,3 +171,43 @@ def test_cli_word_vis_empty_result(monkeypatch, tmp_path):
     main(shlex.split(f"--img_path {img_path} -vis --vis_save_dir {tmp_path} -word"))
 
     assert not (tmp_path / f"{img_path.stem}_vis_single.png").exists()
+
+
+@mark.parametrize(
+    "word_flag,vis_name",
+    [
+        ("", f"{img_path.stem}_vis.png"),
+        ("-word", f"{img_path.stem}_vis_single.png"),
+    ],
+)
+def test_cli_vis_creates_save_dir(monkeypatch, tmp_path, word_flag, vis_name):
+    box = [[0, 0], [8, 0], [8, 8], [0, 8]]
+
+    class DummyRapidOCR:
+        def __init__(self, params=None):
+            pass
+
+        def __call__(self, img_path, return_word_box=False):
+            return RapidOCROutput(
+                boxes=np.array([box]),
+                txts=("a",),
+                scores=(0.9,),
+                word_results=((("a", 0.9, box),),),
+            )
+
+    class DummyVisRes:
+        def __init__(self, **kwargs):
+            pass
+
+        def __call__(self, *args):
+            return np.zeros((8, 8, 3), dtype=np.uint8)
+
+    monkeypatch.setattr("rapidocr.main.RapidOCR", DummyRapidOCR)
+    monkeypatch.setattr("rapidocr.main.VisRes", DummyVisRes)
+
+    save_dir = tmp_path / "vis_out"
+    main(
+        shlex.split(f"--img_path {img_path} -vis --vis_save_dir {save_dir} {word_flag}")
+    )
+
+    assert (save_dir / vis_name).exists()
